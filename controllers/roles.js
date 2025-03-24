@@ -34,21 +34,60 @@ exports.getRoles = async (req, res, next) => {
 // @route   GET /api/v1/roles/:roleId
 // @access  Public
 exports.getRole = async (req, res, next) => {
-    try {
-        const area = AreaOfExpertiseList.find(item => item.area_id === req.params.id);
-        const areaName = area ? area.area_name : "";
-        const dentist = await Dentist.find({area_of_expertise: areaName});
+    let query;
+    
+    const area = AreaOfExpertiseList.find(item => item.area_id === req.params.id);
+    const areaName = area ? area.area_name : "";
 
-        if (!dentist) {
-            return res.status(404).json({
-                success: false, 
-                message: `Not found dentist with role id: ${req.params.id}`
-            });
+    const reqQuery = {...(req.query + `&area_of_expertise=${areaName}`)};
+    const removeFields = ['select','sort','page','limit'];
+    removeFields.forEach(param => delete reqQuery[param]);
+
+    let queryStr = JSON.stringify(reqQuery);
+
+    // Create Operators [$gt, $gte, $lt, $lte]
+    queryStr = queryStr.replace(/\b(gt|gte|lt|lte|in)\b/g, match => `$${match}`);
+    query = Dentist.find(JSON.parse(queryStr));
+
+    if (req.query.select) {
+        const fields = req.query.select.split(',').join(' ');
+        query = query.select(fields);
+    }
+
+    if (req.query.sort) {
+        const sortBy = req.query.sort.split(',').join(' ');
+        query = query.sort(sortBy);
+    } else {
+        query = query.sort('name');
+    }
+
+    const page = parseInt(req.query.page, 10) || 1;
+    const limit = parseInt(req.query.limit, 10) || 10;
+    const startIndex = (page - 1) * limit;
+    const endIndex = page*limit;
+    const total = await Dentist.countDocuments();
+
+    query = query.skip(startIndex).limit(limit);
+
+    try {
+        const dentists = await query;
+
+        // Pagination
+        const pagination = {};
+
+        if(endIndex < total) {
+            pagination.next = {page: page + 1, limit};
+        }
+        
+        if (startIndex > 0) {
+            pagination.prev = {page: page - 1, limit};
         }
 
         res.status(200).json({
             success: true,
-            data: dentist
+            count: dentists.length,
+            pagination,
+            data: dentists
         });
     } catch (error) {
     console.log(`Role Retrieval Error: ${error.message}`);
