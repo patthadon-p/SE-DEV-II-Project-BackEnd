@@ -61,35 +61,46 @@ exports.getRole = async (req, res, next) => {
         query = query.sort('name');
     }
 
-    const page = parseInt(req.query.page, 10) || 1;
-    const limit = parseInt(req.query.limit, 10) || 12;
-    const startIndex = (page - 1) * limit;
-    const endIndex = page*limit;
-    const total = await Dentist.find( { area_of_expertise: areaName } ).countDocuments();
-
-    query = query.skip(startIndex).limit(limit);
-
     try {
-        const dentists = await query;
 
-        // Pagination
-        const pagination = {};
-
-        if(endIndex < total) {
-            pagination.next = {page: page + 1, limit};
-        }
+        if (req.query.page || req.query.limit) {
+            const page = parseInt(req.query.page, 10) || 1;
+            const limit = parseInt(req.query.limit, 10) || 12;
+            const startIndex = (page - 1) * limit;
+            const endIndex = page*limit;
+            const total = await Dentist.find( { area_of_expertise: areaName } ).countDocuments();
         
-        if (startIndex > 0) {
-            pagination.prev = {page: page - 1, limit};
+            query = query.skip(startIndex).limit(limit);
+            
+            const dentists = await query;
+        
+            // Pagination
+            const pagination = {};
+        
+            if(endIndex < total) {
+                pagination.next = {page: page + 1, limit};
+            }
+            
+            if (startIndex > 0) {
+                pagination.prev = {page: page - 1, limit};
+            }
+        
+            res.status(200).json({
+                success: true,
+                count: dentists.length,
+                pagination,
+                totalPages: Math.ceil(total / limit),
+                data: dentists
+            });
+        } else {
+            const dentists = await query;
+
+            res.status(200).json({
+                success: true,
+                data: dentists
+            });
         }
 
-        res.status(200).json({
-            success: true,
-            count: dentists.length,
-            pagination,
-            totalPages: Math.ceil(total / limit),
-            data: dentists
-        });
     } catch (error) {
     console.log(`Role Retrieval Error: ${error.message}`);
         res.status(400).json({
