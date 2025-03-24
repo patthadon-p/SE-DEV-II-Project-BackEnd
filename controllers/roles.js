@@ -65,7 +65,7 @@ exports.getRole = async (req, res, next) => {
     const limit = parseInt(req.query.limit, 10) || 12;
     const startIndex = (page - 1) * limit;
     const endIndex = page*limit;
-    const total = await Dentist.countDocuments();
+    const total = await Dentist.find( { area_of_expertise: areaName } ).countDocuments();
 
     query = query.skip(startIndex).limit(limit);
 
