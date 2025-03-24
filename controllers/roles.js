@@ -87,6 +87,7 @@ exports.getRole = async (req, res, next) => {
             success: true,
             count: dentists.length,
             pagination,
+            totalPages: total,
             data: dentists
         });
     } catch (error) {
