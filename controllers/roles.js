@@ -39,7 +39,7 @@ exports.getRole = async (req, res, next) => {
     const area = AreaOfExpertiseList.find(item => item.area_id === req.params.id);
     const areaName = area ? area.area_name : "";
 
-    const reqQuery = {...(req.query + `&area_of_expertise=${areaName}`)};
+    const reqQuery = {...req.query, ...{area_of_expertise: areaName}};
     const removeFields = ['select','sort','page','limit'];
     removeFields.forEach(param => delete reqQuery[param]);
 
