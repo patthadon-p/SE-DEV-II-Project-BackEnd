@@ -7,23 +7,41 @@ const Booking = require('../models/Booking');
 exports.getDentists = async (req, res, next) => {
     let query;
 
-    const reqQuery = {...req.query};
-    const removeFields = ['select','sort','page','limit'];
+    // Extract query params and add area_of_expertise filter
+    const reqQuery = { ...req.query };
+
+    // Remove unwanted query parameters
+    const removeFields = ['select', 'sort', 'page', 'limit', 'search'];
     removeFields.forEach(param => delete reqQuery[param]);
 
-    console.log(reqQuery);
-
+    // Convert query object to a string for regex replacement
     let queryStr = JSON.stringify(reqQuery);
-
-    // Create Operators [$gt, $gte, $lt, $lte]
     queryStr = queryStr.replace(/\b(gt|gte|lt|lte|in)\b/g, match => `$${match}`);
-    query = Dentist.find(JSON.parse(queryStr)).populate('bookings');
 
+    // Convert back to an object
+    let queryObj = JSON.parse(queryStr);
+
+    let total;
+
+    // Apply search filter if a search query is provided
+    if (req.query.search) {
+        queryObj.name = { $regex: req.query.search, $options: "i" }; // Case-insensitive search
+        console.log(queryObj.name);
+
+        total = await Dentist.find({ name: queryObj.name }).countDocuments();
+    } else {
+        total = await Dentist.countDocuments();
+    }
+
+    query = Dentist.find(queryObj);
+
+    // Select specific fields if requested
     if (req.query.select) {
         const fields = req.query.select.split(',').join(' ');
         query = query.select(fields);
     }
 
+    // Sorting logic
     if (req.query.sort) {
         const sortBy = req.query.sort.split(',').join(' ');
         query = query.sort(sortBy);
@@ -31,42 +49,55 @@ exports.getDentists = async (req, res, next) => {
         query = query.sort('name');
     }
 
-    const page = parseInt(req.query.page, 10) || 1;
-    const limit = parseInt(req.query.limit, 10) || 10;
-    const startIndex = (page - 1) * limit;
-    const endIndex = page*limit;
-    const total = await Dentist.countDocuments();
-
-    query = query.skip(startIndex).limit(limit);
-
     try {
-        const dentists = await query;
-
-        // Pagination
-        const pagination = {};
-
-        if(endIndex < total) {
-            pagination.next = {page: page + 1, limit};
-        }
+        // Handle pagination if page or limit is provided
+        if (req.query.page || req.query.limit) {
+            const page = parseInt(req.query.page, 10) || 1;
+            const limit = parseInt(req.query.limit, 10) || 12;
+            const startIndex = (page - 1) * limit;
+            const endIndex = page * limit;
         
-        if (startIndex > 0) {
-            pagination.prev = {page: page - 1, limit};
+            query = query.skip(startIndex).limit(limit).exec();
+            
+            const dentists = await query;
+        
+            // Pagination response
+            const pagination = {};
+        
+            if (endIndex < total) {
+                pagination.next = { page: page + 1, limit };
+            }
+            
+            if (startIndex > 0) {
+                pagination.prev = { page: page - 1, limit };
+            }
+        
+            res.status(200).json({
+                success: true,
+                count: dentists.length,
+                pagination,
+                total: total,
+                totalPages: Math.ceil(total / limit),
+                data: dentists
+            });
+        } else {
+            // If no pagination, return all results
+            const dentists = await query;
+
+            res.status(200).json({
+                success: true,
+                data: dentists
+            });
         }
 
-        res.status(200).json({
-            success: true,
-            count: dentists.length,
-            pagination,
-            data: dentists
-        });
     } catch (error) {
-        console.log(`All Dentists Retrieval Error: ${error.message}`);
+        console.log(`Role Retrieval Error: ${error.message}`);
         res.status(400).json({
             success: false,
-            message: error.message || `Some error occurred while retrieving all dentists data from database`
+            message: error.message || `Some error occurred while retrieving dentists`
         });
     }
- };
+};
  
  // @desc    Get single Dentist
  // @route   GET /api/v1/dentists/:id
