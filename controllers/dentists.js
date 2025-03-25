@@ -27,8 +27,21 @@ exports.getDentists = async (req, res, next) => {
     if (req.query.search) {
         queryObj.name = { $regex: req.query.search, $options: "i" }; // Case-insensitive search
         console.log(queryObj.name);
+    }
 
+    if (req.query.category) {
+        const categories = req.query.category.split(",");
+        queryObj.area_of_expertise = { $in: categories }; // Case-insensitive search
+        console.log(queryObj.area_of_expertise)
+    }
+
+    // Apply search filter if a search query is provided
+    if (req.query.search && req.query.category) {
+        total = await Dentist.find({ name: queryObj.name, area_of_expertise: queryObj.area_of_expertise }).countDocuments();
+    } else if (req.query.search) {
         total = await Dentist.find({ name: queryObj.name }).countDocuments();
+    } else if (req.query.category) {
+        total = await Dentist.find({ area_of_expertise: queryObj.area_of_expertise }).countDocuments();
     } else {
         total = await Dentist.countDocuments();
     }
